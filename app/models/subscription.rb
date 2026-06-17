@@ -31,12 +31,10 @@ class Subscription < ApplicationRecord
     end
   end
 
-  # doStuff triggers renewal payment for this subscription
-  def doStuff
-    # get the owner of the subscription
-    u = user
+  # triggers renewal payment for this subscription
+  def renew_payment
     # delegate payment processing to user
-    u.process_it(id)
+    user.process_payment(id)
   end
 
   # return amount converted to cents for payment gateway

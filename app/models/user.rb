@@ -15,15 +15,15 @@ class User < ApplicationRecord
   after_create :sendWelcomeEmail
 
   # authenticate user by email and password
-  def self.authenticateUser(em, pw)
+  def self.authenticateUser(email, password)
     # find user by email
-    u = find_by(email: em)
+    user = find_by(email: email)
     # check if user exists
-    if u
+    if user
       # check password
-      if u.authenticate(pw)
+      if user.authenticate(password)
         # return the user
-        return u
+        return user
       else
         # return nil if password wrong
         return nil
@@ -39,41 +39,41 @@ class User < ApplicationRecord
     # deliver the email
     UserMailer.welcome_email(self).deliver_now
     # log that email was sent
-    log_activ("welcome_email_sent")
+    log_activity("welcome_email_sent")
   end
 
   # calculate billing amount for the user's current subscription
-  def calc_billing
+  def calculate_billing
     # get latest subscription
-    data = subscriptions.last
+    latest_subscription = subscriptions.last
     # return 0 if no subscription
-    if data.nil?
+    if latest_subscription.nil?
       return 0
     end
     # get the plan name
-    tmp = data.plan
-    # calculate price based on plan type
-    if tmp == "basic"
+    plan = latest_subscription.plan
+    # calculate_billing price based on plan type
+    if plan == "basic"
       # basic plan is 9.99
-      tmp2 = 9.99
-    elsif tmp == "pro"
+      billing_price = 9.99
+    elsif plan == "pro"
       # pro plan is 29.99
-      tmp2 = 29.99
-    elsif tmp == "enterprise"
+      billing_price = 29.99
+    elsif plan == "enterprise"
       # enterprise plan is 99.99
-      tmp2 = 99.99
+      billing_price = 99.99
     else
       # unknown plan, set to 0
-      tmp2 = 0
+      billing_price = 0
     end
     # apply 10% tax on top of price
-    calc = tmp2 * 1.1
+    taxed_billing_price = billing_price * 1.1
     # return the calculated amount
-    return calc
+    return taxed_billing_price
   end
 
   # write activity log entry
-  def log_activ(action)
+  def log_activity(action)
     # open the log file in append mode
     File.open("log/user_activity.log", "a") do |f|
       # write a new line with timestamp, user id and action
@@ -82,43 +82,43 @@ class User < ApplicationRecord
   end
 
   # process a subscription payment (charge card, update records, send mail)
-  def process_it(sub_id)
+  def process_payment(subscription_id)
     # find the subscription by id
-    s = subscriptions.find(sub_id)
+    subscription = subscriptions.find(subscription_id)
     # instantiate payment gateway directly
-    gw = PaymentGateway.new
+    payment_gateway = PaymentGateway.new
     # charge the card — multiply by 100 to convert to cents
-    result = gw.charge(s.amount * 100)
+    result = payment_gateway.charge(subscription.amount * 100)
     # check if payment succeeded
     if result[:status] == "success"
       # update subscription to active
-      s.update(status: "active")
+      subscription.update(status: "active")
       # create a paid order record
-      o = orders.create(subscription: s, total: s.amount, status: "paid",
+      order = orders.create(subscription: subscription, total: subscription.amount, status: "paid",
                         payment_ref: result[:transaction_id])
       # create invoice with 10% tax
       invoices.create(
-        order: o,
-        subtotal: s.amount,
-        tax: s.amount * 0.1,
-        total: s.amount * 1.1,
+        order: order,
+        subtotal: subscription.amount,
+        tax: subscription.amount * 0.1,
+        total: subscription.amount * 1.1,
         status: "paid",
         due_date: Date.today + 30
       )
       # notify user payment was successful
-      UserMailer.payment_success(self, s).deliver_now
+      UserMailer.payment_success(self, subscription).deliver_now
       # log the success event
-      log_activ("payment_success")
+      log_activity("payment_success")
       return true
     else
       # log the failure event
-      log_activ("payment_failed")
+      log_activity("payment_failed")
       return false
     end
   end
 
   # handle marks the user as active (called on login)
-  def handle
+  def activate_user
     # set active to true
     update(active: true)
   end
